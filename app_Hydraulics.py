@@ -139,8 +139,7 @@ m1, m2, m3 = st.columns(3)
 m1.metric("Gesamtverlust", f"{total:.4f} m")
 m2.metric("Druckverlust Δp", f"{dp_bar:.4f} bar")
 worst = max(rows, key=lambda r: r["h_total"])
-m3.metric("Größter Anteil", f"Segment {rows.index(worst) + 1}", f"{worst['h_total'] / total * 100:.0f} % des Verlusts",
-          delta_color="off")
+m3.metric("Größter Anteil", f"Segment {rows.index(worst) + 1} · {worst['h_total'] / total * 100:.0f} %")
 
 for w in caught:
     st.warning(f"Annahme: {w.message}")
