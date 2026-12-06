@@ -1,0 +1,166 @@
+"""
+app_Hydraulics.py – Web-Oberfläche für hydraulics.py (Version 2: Leitung mit mehreren Segmenten)
+Start im Terminal:   python -m streamlit run app_Hydraulics.py
+"""
+import copy
+import warnings
+
+import pandas as pd
+import streamlit as st
+
+import hydraulics as hy
+
+st.set_page_config(page_title="Rohrleitungs-Druckverlust", layout="wide")
+
+st.title("Rohrleitungs-Druckverlust")
+st.caption("Darcy-Weisbach / Swamee-Jain · Rohrmaße nach ASME B36.10M · "
+           "Formstücke, teilgeöffnete Ventile, Reduzierer · beliebig viele Segmente")
+st.markdown("**Mohammad Amanpour** · Prozessingenieur / Verfahrensingenieur / Projektingenieur im Anlagenbau · "
+            "[LinkedIn](https://www.linkedin.com/in/mohammad-amanpour-888905172) · "
+            "[GitHub](https://github.com/amanpour1978-del/pipe-pressure-loss)")
+
+# ---------- Vorbelegung: geprüfte Leitung (= Excel B192: 28.630114 m) ----------
+DEFAULT_LINE = [
+    {"nps": "2 1/2", "schedule": "STD", "length_m": 8.0,  "material": "Steel (New)", "reducer_angle": None,
+     "fittings": {"90 LR": 2, "Tee Branch": 1, "Gate": 1}, "valve_opening": {}},
+    {"nps": "3",     "schedule": "STD", "length_m": 15.0, "material": "Steel (Old)", "reducer_angle": 30.0,
+     "fittings": {"90 LR": 3, "45": 2, "Gate": 1}, "valve_opening": {}},
+    {"nps": "4",     "schedule": "STD", "length_m": 25.0, "material": "Steel (Old)", "reducer_angle": 30.0,
+     "fittings": {"90 SR": 2, "Tee Run": 1, "Swing Check": 1}, "valve_opening": {}},
+    {"nps": "6",     "schedule": "STD", "length_m": 40.0, "material": "HDPE",        "reducer_angle": 30.0,
+     "fittings": {"90 LR": 4, "Butterfly": 1}, "valve_opening": {"Butterfly": 30}},
+    {"nps": "2",     "schedule": "STD", "length_m": 5.0,  "material": "Steel (New)", "reducer_angle": 180.0,
+     "fittings": {"180": 1, "Union": 2, "Globe": 1}, "valve_opening": {"Globe": 60}},
+]
+
+if "line" not in st.session_state:
+    st.session_state.line = copy.deepcopy(DEFAULT_LINE)
+
+NPS_LIST = list(dict.fromkeys(r["nps"] for r in hy.PIPES))
+FITTINGS = list(hy.FITTING_K)
+VALVES = list(hy.VALVE_CHAR)
+
+
+def schedules_for(nps):
+    return list(dict.fromkeys(r["cls"] or r["sch"] for r in hy.PIPES if r["nps"] == nps))
+
+
+# ---------- Globale Eingaben ----------
+st.subheader("Medium und Durchfluss")
+c1, c2, c3 = st.columns(3)
+q = c1.number_input("Volumenstrom Q [m³/h]", min_value=0.01, value=12.0)
+nu = c2.number_input("Kinematische Viskosität ν [cSt]", min_value=0.01, value=1.0)
+rho = c3.number_input("Dichte ρ [kg/m³]", min_value=1.0, value=998.0)
+
+# ---------- Segmente ----------
+st.subheader("Segmente")
+b1, b2, b3 = st.columns([1, 1, 4])
+if b1.button("＋ Segment hinzufügen"):
+    last = st.session_state.line[-1] if st.session_state.line else DEFAULT_LINE[0]
+    st.session_state.line.append({"nps": last["nps"], "schedule": last["schedule"], "length_m": 10.0,
+                                  "material": last["material"], "reducer_angle": None,
+                                  "fittings": {}, "valve_opening": {}})
+if b2.button("↺ Beispiel laden"):
+    st.session_state.line = copy.deepcopy(DEFAULT_LINE)
+    st.rerun()
+
+for i, seg in enumerate(st.session_state.line):
+    with st.expander(f"Segment {i + 1}: {seg['nps']}\" {seg['schedule']}, {seg['length_m']:g} m, {seg['material']}",
+                     expanded=False):
+        a, b, c, d = st.columns(4)
+        seg["nps"] = a.selectbox("NPS [inch]", NPS_LIST, index=NPS_LIST.index(seg["nps"]), key=f"nps{i}")
+        sch = schedules_for(seg["nps"])
+        if seg["schedule"] not in sch:
+            seg["schedule"] = "STD" if "STD" in sch else sch[0]
+        seg["schedule"] = b.selectbox("Schedule / Class", sch, index=sch.index(seg["schedule"]), key=f"sch{i}")
+        seg["length_m"] = c.number_input("Länge [m]", min_value=0.0, value=float(seg["length_m"]), key=f"L{i}")
+        mats = list(hy.ROUGHNESS_MM)
+        seg["material"] = d.selectbox("Werkstoff", mats, index=mats.index(seg["material"]), key=f"mat{i}")
+
+        if i > 0:
+            known = seg["reducer_angle"] is not None
+            e, f = st.columns([1, 3])
+            known = e.checkbox("Reduzierer-Winkel bekannt", value=known, key=f"rk{i}",
+                               help="Nur relevant, wenn sich der Durchmesser zum vorherigen Segment ändert. "
+                                    "Ohne Angabe: 30° + 10 % Zuschlag (Annahme).")
+            seg["reducer_angle"] = (f.number_input("Kegelwinkel [°] (180 = plötzlich)", min_value=1.0,
+                                                   max_value=180.0, value=float(seg["reducer_angle"] or 30.0),
+                                                   key=f"ra{i}") if known else None)
+
+        st.markdown("**Formstücke und Armaturen – Anzahl**")
+        cols = st.columns(5)
+        new_fit = {}
+        for j, name in enumerate(FITTINGS):
+            n = cols[j % 5].number_input(name, min_value=0, step=1, value=int(seg["fittings"].get(name, 0)),
+                                         key=f"f{i}_{name}")
+            if n:
+                new_fit[name] = n
+        seg["fittings"] = new_fit
+
+        present_valves = [v for v in VALVES if v in new_fit and hy.VALVE_CHAR[v] != "Fixed"]
+        new_open = {}
+        if present_valves:
+            st.markdown("**Ventilöffnung [%]** (100 = voll offen)")
+            vcols = st.columns(len(present_valves))
+            for k, v in enumerate(present_valves):
+                pct = vcols[k].slider(f"{v} ({hy.VALVE_CHAR[v]})", 0, 100,
+                                      int(seg["valve_opening"].get(v, 100)), key=f"o{i}_{v}")
+                if pct < 100:
+                    new_open[v] = pct
+        seg["valve_opening"] = new_open
+
+        if len(st.session_state.line) > 1 and st.button("Segment löschen", key=f"del{i}"):
+            st.session_state.line.pop(i)
+            st.rerun()
+
+
+# ---------- Berechnung ----------
+def to_lib(seg):
+    """Segment der Oberfläche → Dictionary für hydraulics.py (reducer_angle nur, wenn bekannt)."""
+    d = {k: seg[k] for k in ("nps", "schedule", "length_m", "material", "fittings")}
+    if seg["valve_opening"]:
+        d["valve_opening"] = seg["valve_opening"]
+    if seg["reducer_angle"] is not None:
+        d["reducer_angle"] = seg["reducer_angle"]
+    return d
+
+
+segments = [to_lib(s) for s in st.session_state.line]
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    rows = hy.line_details(q, nu, segments)
+
+total = sum(r["h_total"] for r in rows)
+dp_bar = rho * hy.G * total / 1e5
+
+# ---------- Ergebnisse ----------
+st.subheader("Ergebnisse")
+m1, m2, m3 = st.columns(3)
+m1.metric("Gesamtverlust", f"{total:.4f} m")
+m2.metric("Druckverlust Δp", f"{dp_bar:.4f} bar")
+worst = max(rows, key=lambda r: r["h_total"])
+m3.metric("Größter Anteil", f"Segment {rows.index(worst) + 1}", f"{worst['h_total'] / total * 100:.0f} % des Verlusts",
+          delta_color="off")
+
+for w in caught:
+    st.warning(f"Annahme: {w.message}")
+for k, r in enumerate(rows):
+    if r["v"] > 3:
+        st.error(f"Segment {k + 1}: Geschwindigkeit {r['v']:.2f} m/s > 3 m/s – größere Nennweite prüfen.")
+
+df = pd.DataFrame([{
+    "Segment": k + 1,
+    "NPS": r["nps"],
+    "ID [mm]": round(r["d_mm"], 2),
+    "v [m/s]": round(r["v"], 3),
+    "Rohr [m]": round(r["h_pipe"], 4),
+    "Formstücke+Ventile [m]": round(r["h_fit"], 4),
+    "Reduzierer [m]": round(r["h_red"], 4),
+    "Summe [m]": round(r["h_total"], 4),
+    "Anteil [%]": round(r["h_total"] / total * 100, 1),
+} for k, r in enumerate(rows)])
+st.dataframe(df, hide_index=True, width="stretch")
+
+st.caption("Vorbelegung = geprüfte 5-Segment-Leitung: Ergebnis 28.630114 m, identisch mit der Excel-Auslegungsmappe "
+           "(Zelle B192). Annahmen: inhärente Ventilkennlinien; fehlender Reduzierer-Winkel → 30° + 10 %. "
+           "Kein Ersatz für eine geprüfte Auslegung im Projekt.")
