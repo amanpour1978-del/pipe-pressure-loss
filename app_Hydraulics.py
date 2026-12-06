@@ -73,7 +73,7 @@ for i, seg in enumerate(st.session_state.line):
     # Titel nur aus Nummer + Name: ändert sich NICHT bei Eingaben → Bereich bleibt offen
     with st.expander(f"{i + 1} · {seg_label(i, seg)}", expanded=False):
         n1, n2 = st.columns([1, 3])
-        seg["name"] = n1.text_input("Name (max. 12 Zeichen)", value=seg.get("name", ""), max_chars=12,
+        seg["name"] = n1.text_input("Name (max. 20 Zeichen)", value=seg.get("name", ""), max_chars=20,
                                     key=f"name{i}", help="Hinweis: nach Änderung des Namens klappt der Bereich einmal zu.")
         n2.caption(f"{seg['nps']}\" {seg['schedule']} · {seg['length_m']:g} m · {seg['material']}")
         a, b, c, d = st.columns(4)
