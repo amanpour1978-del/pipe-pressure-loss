@@ -1,5 +1,5 @@
 """
-app_Hydraulics.py – Web-Oberfläche für hydraulics.py (Version 2: Leitung mit mehreren Segmenten)
+app_Hydraulics.py – Web-Oberfläche für hydraulics.py (Version 3: Segmente, Höhe, weitere Verluste, Regelventil)
 Start im Terminal:   python -m streamlit run app_Hydraulics.py
 """
 import copy
@@ -14,7 +14,7 @@ st.set_page_config(page_title="Rohrleitungs-Druckverlust", layout="wide")
 
 st.title("Rohrleitungs-Druckverlust")
 st.caption("Darcy-Weisbach / Swamee-Jain · Rohrmaße nach ASME B36.10M · "
-           "Formstücke, teilgeöffnete Ventile, Reduzierer, Höhenänderung, Regelventil · beliebig viele Segmente")
+           "Formstücke, teilgeöffnete Ventile, Reduzierer, Höhenänderung, weitere Verluste, Regelventil · beliebig viele Segmente")
 st.markdown("**Mohammad Amanpour** · Prozessingenieur / Verfahrensingenieur / Projektingenieur im Anlagenbau · "
             "[LinkedIn](https://www.linkedin.com/in/mohammad-amanpour-888905172) · "
             "[GitHub](https://github.com/amanpour1978-del/pipe-pressure-loss)")
@@ -126,24 +126,45 @@ for i, seg in enumerate(st.session_state.line):
             st.rerun()
 
 
+# ---------- Weitere Verluste (Datenblatt-Werte) ----------
+st.subheader("Weitere Verluste")
+st.caption("Bauteile mit Δp aus Datenblatt: Filter, Wärmetauscher, Durchflussmesser, Sonderformstücke … "
+           "Werte beim aktuellen Durchfluss eintragen. Zeilen mit ＋ hinzufügen, mit dem Papierkorb löschen.")
+if "extra" not in st.session_state:
+    st.session_state.extra = pd.DataFrame({"Bezeichnung": pd.Series(dtype="str"),
+                                           "Δp [bar]": pd.Series(dtype="float")})
+extra = st.data_editor(
+    st.session_state.extra, num_rows="dynamic", hide_index=True, key="extra_editor", width="stretch",
+    column_config={
+        "Bezeichnung": st.column_config.TextColumn(max_chars=20, required=True),
+        "Δp [bar]": st.column_config.NumberColumn(min_value=0.0, format="%.4f", required=True),
+    })
+extra = extra.dropna(subset=["Δp [bar]"])
+dp_other = float(extra["Δp [bar]"].sum())
+
 # ---------- Regelventil ----------
 st.subheader("Regelventil")
 cv_on = st.checkbox("Regelventil in der Leitung", value=False)
 cv_args = {}
+cv_mode = None
 if cv_on:
-    mode = st.radio("Datengrundlage", ["Faustregel (Vorauslegung)", "Δp aus Datenblatt", "Kv-Wert des Ventils"],
-                    horizontal=True)
+    # Reihenfolge = Priorität der Bibliothek; keine Vorauswahl → keine stille Faustregel
+    cv_mode = st.radio("Datengrundlage (bitte wählen)",
+                       ["Kv-Wert des Ventils", "Δp aus Datenblatt", "Faustregel (nur Vorauslegung)"],
+                       index=None, horizontal=True)
     r1, r2 = st.columns(2)
-    if mode.startswith("Faustregel"):
-        cv_args["other_dp_bar"] = r1.number_input("Weitere dynamische Verluste [bar] (Wärmetauscher, Filter …)",
-                                                  min_value=0.0, value=0.0)
-        r2.caption(f"Δp_Ventil = max({hy.CV_FACTOR} · Δp_dynamisch, {hy.CV_MIN_BAR} bar) – Faustregel, nur Vorauslegung")
-    elif mode.startswith("Δp"):
+    if cv_mode is None:
+        st.info("Noch keine Datengrundlage gewählt – Regelventil wird nicht mitgerechnet.")
+    elif cv_mode.startswith("Kv"):
+        cv_args["kv"] = r1.number_input("Kv [m³/h]", min_value=0.01, value=10.0)
+        r2.caption("Δp = SG · (Q / Kv)² – nur Flüssigkeit, ohne Kavitation / Choked Flow. Kv = 0,865 · Cv")
+    elif cv_mode.startswith("Δp"):
         cv_args["known_dp_bar"] = r1.number_input("Δp laut Datenblatt [bar] (bei diesem Durchfluss)",
                                                   min_value=0.0, value=1.0)
     else:
-        cv_args["kv"] = r1.number_input("Kv [m³/h]", min_value=0.01, value=10.0)
-        r2.caption("Δp = SG · (Q / Kv)² – nur Flüssigkeit, ohne Kavitation / Choked Flow. Kv = 0,865 · Cv")
+        cv_args["other_dp_bar"] = dp_other          # weitere Verluste fließen automatisch ein
+        r1.caption(f"Δp_dynamisch = Reibung + weitere Verluste ({dp_other:.4f} bar)")
+        r2.caption(f"Δp_Ventil = max({hy.CV_FACTOR} · Δp_dynamisch, {hy.CV_MIN_BAR} bar) – Faustregel, nur Vorauslegung")
 
 # ---------- Berechnung ----------
 def to_lib(seg):
@@ -162,14 +183,15 @@ with warnings.catch_warnings(record=True) as caught:
     warnings.simplefilter("always")
     rows = hy.line_details(q, nu, segments)
     head = hy.line_head(q, nu, segments)
-    dp_cv = (hy.control_valve_dp(h_friction_m=head["h_friction"], rho=rho, q_m3h=q, **cv_args)
-             if cv_on else 0.0)
+    cv_active = cv_on and cv_mode is not None
+    dp_cv = (hy.control_valve_dp(head["h_friction"], rho, q_m3h=q, **cv_args)
+             if cv_active else 0.0)
 
 total = head["h_friction"]                                  # Reibung (Rohr + Formstücke + Reduzierer)
 h_stat = head["h_static"]
 dp_fric = rho * hy.G * total / 1e5
 dp_stat = rho * hy.G * h_stat / 1e5
-dp_sum = dp_fric + dp_stat + dp_cv
+dp_sum = dp_fric + dp_stat + dp_other + dp_cv
 
 # ---------- Ergebnisse ----------
 st.subheader("Ergebnisse")
@@ -178,9 +200,11 @@ m1.metric("Reibungsverlust", f"{total:.4f} m · {dp_fric:.4f} bar")
 m2.metric("Statische Höhe Σ Δz", f"{h_stat:+.2f} m · {dp_stat:+.4f} bar")
 worst = max(rows, key=lambda r: r["h_total"])
 wi = rows.index(worst)
-m4, m5, _ = st.columns(3)
-m4.metric("Regelventil", f"{dp_cv:.4f} bar" if cv_on else "–")
-m5.metric("Gesamt-Δp (Reibung + statisch + Ventil)", f"{dp_sum:.4f} bar")
+m4, m5, m6 = st.columns(3)
+m4.metric("Weitere Verluste", f"{dp_other:.4f} bar" if len(extra) else "–")
+m5.metric("Regelventil", f"{dp_cv:.4f} bar" if cv_active else "–")
+m6.metric("Gesamt-Δp", f"{dp_sum:.4f} bar",
+          help="Reibung + statische Höhe + weitere Verluste + Regelventil")
 m3.metric("Größter Anteil (Reibung)", f"{seg_label(wi, st.session_state.line[wi])} · {worst['h_total'] / total * 100:.0f} %")
 
 for w in caught:
