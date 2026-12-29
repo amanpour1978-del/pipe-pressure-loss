@@ -50,13 +50,49 @@ stehen als Kommentare in den Tests (`hydraulics.py`, Abschnitt 5).
 
 ## Starten
 
-```bash
-python -m pip install -r requirements.txt
-python hydraulics.py                         # Tests ausführen
-python -m streamlit run app_Hydraulics.py    # Weboberfläche
+## Datenbank-Anbindung (SQL Server)
+
+Eingaben und Ergebnisse können zusätzlich in einer SQL-Server-Datenbank liegen
+(Abschlussprojekt meiner SQL-Weiterbildung, 15 Tabellen, **fiktive Beispieldaten**).
+`run_calc.py` liest je Leitung und Betriebsfall die Segmente aus der Sicht
+`vwSegmentInput`, rechnet mit `hydraulics.py` und schreibt die Ergebnisse nach
+`CalcResult`. Die Streamlit-App ist **nicht** mit der Datenbank verbunden.
+
+```text
+SQL Server ── vwSegmentInput ──▶ run_calc.py + hydraulics.py ──▶ CalcResult
+     ▲                                                              │
+     └──── Trigger löscht veraltete Ergebnisse, wenn sich ein ──────┘
+           Segment ändert (Länge, Nennweite, Höhe …)
 ```
 
----
+| Datei | Aufgabe |
+|---|---|
+| `Dev/Main File/01–08_*.sql` | Datenbank, Tabellen, Beispieldaten, Sichten, Funktionen, Prozedur, Trigger – in dieser Reihenfolge ausführen |
+| `Dev/Test/*_Test.sql` | Testskripte, nach `08` ausführen; ändernde Tests enden mit `ROLLBACK` |
+| `db_input.py` | Verbindung (Windows-Authentifizierung, kein Passwort im Code) und Lesen der Eingaben |
+| `calc_from_db.py` | Berechnung je Segment: Rohr, Formstücke, Ventile, Reduzierer, Zusatzverluste, Höhe |
+| `run_calc.py` | alle Betriebsfälle rechnen und je Fall in **einer** Transaktion speichern |
+
+Regelventile: Kv aus Kvs und Kennlinie, sonst Datenblatt-Δp, sonst Faustregel
+(½ der übrigen dynamischen Verluste der Leitung, mind. 0,7 bar) mit Warnung.
+
+**Verifikation:** Die mit `hydraulics.py` vorab berechneten Beispielergebnisse
+werden von `run_calc.py` exakt reproduziert; alle 10 Betriebsfälle (18 Segment-Ergebnisse)
+werden gerechnet; Längenänderung → Trigger löscht → Neuberechnung liefert den erwarteten Wert.
+
+**Starten:** SQL Server und „ODBC Driver 18 for SQL Server“ installieren, Skripte `01`–`08`
+ausführen, dann
+
+```bash
+python -m pip install pyodbc      # nur lokal, nicht in requirements.txt
+python run_calc.py
+```
+
+`SERVER=localhost` in `db_input.py` bei Bedarf an den eigenen Instanznamen anpassen.
+
+**Grenzen:** Öffnungsgrad je Ventil fest (nicht je Betriebsfall); Zusatzverluste mit festem Δp
+hängen nicht vom Durchfluss ab; die Beispieldaten sind fiktiv und enthalten einzelne
+Geschwindigkeiten über üblichen Richtwerten.
 
 ## English summary
 
@@ -67,6 +103,11 @@ diameter changes. Every result was checked against the validated Excel workbook 
 based on, plus an independent Hagen-Poiseuille check in the laminar range. Missing data is handled
 explicitly: required inputs raise an error, a missing reducer angle triggers a conservative
 assumption with a warning, and valves default to fully open.
+An optional SQL Server layer (my SQL course final project, fictional data) stores inputs and
+results: `run_calc.py` reads each line and operating case from the view `vwSegmentInput`,
+calculates with `hydraulics.py` and writes `CalcResult` in one transaction per case; a trigger
+deletes results that became outdated when a segment changes. The Streamlit app does not use
+the database.
 
 ---
 
