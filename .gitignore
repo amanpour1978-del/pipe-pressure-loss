@@ -6,3 +6,6 @@ Archive/
 .vscode/
 *.code-workspace
 start_app.bat
+# SQL Server Backups und lokale Archive
+*.bak
+*.zip

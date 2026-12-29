@@ -46,6 +46,9 @@ FITTING_K = {
     "Tilting Disc Check": 1.2,
     # Strainer (manufacturer data)
     "Y-Strainer":         3.0,
+    # Entrance / exit (Crane TP-410)
+    "Pipe Entrance":      0.5,    # sharp-edged entrance from a vessel
+    "Pipe Exit":          1.0,    # exit into a vessel
 }
 # Nicht enthalten (kein fester K-Wert): Cap, Ball reduced bore, Needle Valve,
 # Safety/Relief Valve. Reducer/Expander -> eigene Funktion (Crane TP-410).
