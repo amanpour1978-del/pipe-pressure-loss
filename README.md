@@ -17,7 +17,7 @@ existing, validated Excel sizing workbook. English summary below.*
 | Rohrreibungsverlust | Darcy-Weisbach |
 | Rohrmaße | ASME B36.10M, 173 Zeilen (NPS ½" – 24") |
 | Rauheit | 6 Werkstoffe |
-| Formstücke & Armaturen | 19 K-Werte (Bögen, T-Stücke, Absperr- und Rückschlagventile, Y-Filter) |
+| Formstücke & Armaturen | 21 K-Werte (Bögen, T-Stücke, Absperr- und Rückschlagventile, Y-Filter,Ein-/Auslauf) |
 | Ventile teilweise geöffnet | Kennlinien linear / gleichprozentig / schnellöffnend / fest, K_eff = K / H² |
 | Reduzierer / Erweiterungen | Crane-Formeln (Kegelwinkel, β), automatisch bei Durchmesserwechsel |
 | Leitung | beliebig viele Segmente (Excel-Vorlage: max. 5) |
@@ -45,7 +45,7 @@ stehen als Kommentare in den Tests (`hydraulics.py`, Abschnitt 5).
   zu klein; dann den Winkel (180°) angeben.
 - Ventilkennlinien sind **inhärente** Kennlinien, keine Einbaukennlinien.
 - Exzentrische Reduzierer werden wie konzentrische behandelt.
-- Noch nicht enthalten: statische Höhe, NPSH, Pumpenauslegung.
+- Noch nicht enthalten: NPSH, Pumpenauslegung.
 - Kein Ersatz für eine geprüfte Auslegung im Projekt.
 
 ## Starten
