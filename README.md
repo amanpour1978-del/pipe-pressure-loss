@@ -90,9 +90,7 @@ python run_calc.py
 
 `SERVER=localhost` in `db_input.py` bei Bedarf an den eigenen Instanznamen anpassen.
 
-**Grenzen:** Öffnungsgrad je Ventil fest (nicht je Betriebsfall); Zusatzverluste mit festem Δp
-hängen nicht vom Durchfluss ab; die Beispieldaten sind fiktiv und enthalten einzelne
-Geschwindigkeiten über üblichen Richtwerten.
+**Grenzen:** Öffnungsgrad je Ventil fest (nicht je Betriebsfall); Zusatzverluste mit festem Δp hängen nicht vom Durchfluss ab; Leitung 200-DSL-002 enthält absichtlich zwei Regelventile in Reihe (Datenblatt-Δp und Faustregel) als Rechenbeispiel.
 
 ## English summary
 
