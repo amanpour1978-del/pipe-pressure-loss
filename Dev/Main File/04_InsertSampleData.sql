@@ -153,16 +153,16 @@ GO
 INSERT INTO dbo.OperatingCase (LineId, CaseName, FlowM3h, TempC, PressureBar, DensityKgM3, ViscosityCst)
 SELECT l.LineId, v.CaseName, v.Flow, v.T, v.P, v.Rho, v.Nu
 FROM (VALUES
-        (N'100-CW-001',  N'Normal', 180.0, 30, 1.3, 995.65, 0.8008),
-        (N'100-CW-001',  N'Max',    220.0, 35, 1.3, 994.03, 0.7234),
-        (N'100-CW-002',  N'Normal', 180.0, 30, 5.5, 995.65, 0.8008),
-        (N'100-CW-002',  N'Max',    220.0, 35, 5.2, 994.03, 0.7234),
-        (N'100-CW-003',  N'Normal', 180.0, 45, 3.0, 990.21, 0.6017),
-        (N'100-CW-003',  N'Max',    220.0, 50, 2.8, 988.03, 0.5531),
-        (N'200-DSL-001', N'Normal',  60.0, 20, 1.2, 831.50, 3.9000),
+        (N'100-CW-001',  N'Normal', 120.0, 30, 1.3, 995.65, 0.8008),
+        (N'100-CW-001',  N'Max',    145.0, 35, 1.3, 994.03, 0.7234),
+        (N'100-CW-002',  N'Normal', 120.0, 30, 5.5, 995.65, 0.8008),
+        (N'100-CW-002',  N'Max',    145.0, 35, 5.2, 994.03, 0.7234),
+        (N'100-CW-003',  N'Normal', 120.0, 45, 3.0, 990.21, 0.6017),
+        (N'100-CW-003',  N'Max',    145.0, 50, 2.8, 988.03, 0.5531),
+        (N'200-DSL-001', N'Normal',  40.0, 20, 1.2, 831.50, 3.9000),
         (N'200-DSL-001', N'Min',     20.0, 10, 1.2, 838.50, 4.6000),
-        (N'200-DSL-002', N'Normal',  60.0, 20, 6.0, 831.50, 3.9000),
-        (N'200-DSL-002', N'Design',  75.0, 40, 7.5, 817.50, 2.8000)
+        (N'200-DSL-002', N'Normal',  40.0, 20, 6.0, 831.50, 3.9000),
+        (N'200-DSL-002', N'Design',  50.0, 40, 7.5, 817.50, 2.8000)
      ) AS v (LineNumber, CaseName, Flow, T, P, Rho, Nu)
 JOIN dbo.Line AS l ON l.LineNumber = v.LineNumber;
 GO
@@ -195,14 +195,14 @@ INSERT INTO dbo.Segment (LineId, Seq, Name, Nps, Schedule, PipeClassId, LengthM,
 SELECT l.LineId, v.Seq, v.Name, v.Nps, v.Sch, pc.PipeClassId, v.L, v.Dz, v.Angle
 FROM (VALUES
         (N'100-CW-001',  1, N'Basin outlet',   N'8', N'40', N'A1B',  12.0, -1.5, NULL),
-        (N'100-CW-001',  2, N'Pump suction',   N'6', N'40', N'A1B',   3.0,  0.0, 30.0),  -- Reduzierung 8" -> 6"
+        (N'100-CW-001',  2, N'Pump suction',   N'8', N'40', N'A1B',   3.0,  0.0, NULL),
         (N'100-CW-002',  1, N'Discharge',      N'6', N'40', N'A1B',  45.0,  6.0, NULL),
         (N'100-CW-002',  2, N'Rack to E-101',  N'6', N'40', N'A1B',  80.0,  0.0, NULL),
         (N'100-CW-003',  1, N'E-101 outlet',   N'6', N'40', N'A1B',  70.0, -2.0, NULL),
         (N'100-CW-003',  2, N'Basin return',   N'8', N'40', N'A1B',  25.0, -2.5, NULL),  -- Erweiterung: Winkel leer -> Python-Annahme
         (N'200-DSL-001', 1, N'Tank outlet',    N'4', N'40', N'A2B',  18.0, -0.5, NULL),
-        (N'200-DSL-002', 1, N'Discharge',      N'3', N'40', N'A2B',  30.0,  3.0, NULL),
-        (N'200-DSL-002', 2, N'Loading header', N'3', N'40', N'A2B', 120.0,  0.0, NULL)
+        (N'200-DSL-002', 1, N'Discharge',      N'4', N'40', N'A2B',  30.0,  3.0, NULL),
+        (N'200-DSL-002', 2, N'Loading header', N'4', N'40', N'A2B', 120.0,  0.0, NULL)
      ) AS v (LineNumber, Seq, Name, Nps, Sch, ClassCode, L, Dz, Angle)
 JOIN dbo.Line      AS l  ON l.LineNumber = v.LineNumber
 JOIN dbo.PipeClass AS pc ON pc.Code      = v.ClassCode;
@@ -299,19 +299,19 @@ GO
 
 /* ---------------------------------------------------------------------------
    15) Berechnungsergebnisse - Beispiel fuer Leitung 100-CW-002
-       berechnet mit hydraulics.py (pipe-pressure-loss, Commit 3aee057,
-       2026-12-10), K-Werte aus FITTING_K. Bei Aenderung der Eingaben
-       oben MUESSEN diese Werte neu berechnet werden.
+       erzeugt mit run_calc.py / hydraulics.py (Repository pipe-pressure-loss),
+       2026-12-30. Bei Aenderung der Eingaben oben MUESSEN diese Werte
+       neu berechnet werden (run_calc.py ausfuehren und hier uebernehmen).
    --------------------------------------------------------------------------- */
 INSERT INTO dbo.CalcResult (SegmentId, OperatingCaseId, LineId, VelocityMs, Reynolds,
                             FrictionFactor, HPipeM, HFitM, HValveM, HReducerM, HExtraM, HStaticM)
 SELECT s.SegmentId, oc.OperatingCaseId, l.LineId,
        v.Vel, v.Re, v.F, v.HPipe, v.HFit, v.HValve, v.HRed, v.HExtra, v.HStat
 FROM (VALUES
-        (N'100-CW-002', 1, N'Normal', 2.682, 515952.6, 0.016274, 1.742, 0.440,  0.788, 0, 0.000, 6.0),
-        (N'100-CW-002', 2, N'Normal', 2.682, 515952.6, 0.016274, 3.097, 0.476, 14.596, 0, 2.560, 0.0),
-        (N'100-CW-002', 1, N'Max',    3.277, 698080.5, 0.015970, 2.554, 0.657,  1.177, 0, 0.000, 6.0),
-        (N'100-CW-002', 2, N'Max',    3.277, 698080.5, 0.015970, 4.540, 0.712, 21.804, 0, 2.564, 0.0)
+        (N'100-CW-002', 1, N'Normal', 1.788, 343968.4, 0.016796, 0.799, 0.195, 0.350, 0.000, 0.000, 6.000),
+        (N'100-CW-002', 2, N'Normal', 1.788, 343968.4, 0.016796, 1.420, 0.212, 6.487, 0.000, 2.560, 0.000),
+        (N'100-CW-002', 1, N'Max',    2.160, 460098.5, 0.016407, 1.140, 0.285, 0.511, 0.000, 0.000, 6.000),
+        (N'100-CW-002', 2, N'Max',    2.160, 460098.5, 0.016407, 2.026, 0.309, 9.472, 0.000, 2.564, 0.000)
      ) AS v (LineNumber, Seq, CaseName, Vel, Re, F, HPipe, HFit, HValve, HRed, HExtra, HStat)
 JOIN dbo.Line          AS l  ON l.LineNumber = v.LineNumber
 JOIN dbo.Segment       AS s  ON s.LineId = l.LineId AND s.Seq = v.Seq
